@@ -1,6 +1,7 @@
 import os
+import threading
 import tkinter
-from tkinter import END, Label, Button, Scrollbar, Text, messagebox, ttk
+from tkinter import END, Y, Label, Button, Scrollbar, Text, messagebox, ttk
 from tkinter.filedialog import askopenfilename
 
 import cv2
@@ -23,7 +24,14 @@ SONGS_DIR = os.path.join(BASE_DIR, "songs")
 
 EMOTIONS = ["angry", "disgust", "scared", "happy", "sad", "surprised", "neutral"]
 
+if not os.path.isfile(DETECTION_MODEL_PATH):
+    raise FileNotFoundError(f"Haar cascade model not found: {DETECTION_MODEL_PATH}")
+if not os.path.isfile(EMOTION_MODEL_PATH):
+    raise FileNotFoundError(f"Emotion CNN model not found: {EMOTION_MODEL_PATH}")
+
 face_detection = cv2.CascadeClassifier(DETECTION_MODEL_PATH)
+if face_detection.empty():
+    raise RuntimeError(f"Failed to load Haar cascade classifier: {DETECTION_MODEL_PATH}")
 emotion_classifier = load_model(EMOTION_MODEL_PATH, compile=False)
 
 filename = ""
@@ -80,17 +88,25 @@ def detect_emotion():
     label = EMOTIONS[preds.argmax()]
     messagebox.showinfo("Emotion Prediction Screen", "Emotion Detected As : " + label)
 
+    match_key = "surprise" if label == "surprised" else label
     matched_songs = []
     if os.path.isdir(SONGS_DIR):
         for _, _, files in os.walk(SONGS_DIR):
             for file in files:
-                if label in file.lower() and file.lower().endswith((".mp3", ".wav")):
+                if match_key in file.lower() and file.lower().endswith((".mp3", ".wav")):
                     matched_songs.append(file)
 
     if not matched_songs:
         matched_songs = ["No matching track in songs/"]
     songslist.configure(values=matched_songs)
     songslist.current(0)
+
+
+def _play_audio_worker(song_path):
+    try:
+        playsound(song_path)
+    except Exception as exc:
+        main.after(0, lambda err=exc: messagebox.showerror("Playback Error", f"Could not play audio: {err}"))
 
 
 def play_song():
@@ -102,7 +118,7 @@ def play_song():
             f"Add audio files (e.g., happy.mp3, sad.mp3) inside '{SONGS_DIR}' before playing.",
         )
         return
-    playsound(song_path)
+    threading.Thread(target=_play_audio_worker, args=(song_path,), daemon=True).start()
 
 
 main = tkinter.Tk()
@@ -141,9 +157,10 @@ songslist.current(0)
 
 Button(main, text="Play Song", command=play_song, font=btn_font).place(x=50, y=250)
 
-text = Text(main, height=10, width=130, font=log_font)
-scroll = Scrollbar(text)
+text = Text(main, height=10, width=128, font=log_font)
+scroll = Scrollbar(main, command=text.yview)
 text.configure(yscrollcommand=scroll.set)
 text.place(x=10, y=310)
+scroll.place(x=1165, y=310, height=205)
 
 main.mainloop()
