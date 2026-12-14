@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Ignore large binary audio tracks; place local .mp3/.wav files in songs/
+songs/*.mp3
+songs/*.wav
+
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
